@@ -1,0 +1,47 @@
+# Publie les notes de chaque nouvelle version sur le salon d'annonces Discord, avec les captures.
+# - Automatique : dès qu'une release est publiée (pas les brouillons ni les préversions).
+# - À la main : onglet Actions › « Annonce Discord » › Run workflow, en choisissant la version.
+name: Annonce Discord
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Version à annoncer (ex. v3.5.0)"
+        required: true
+        default: v3.5.0
+      essai:
+        description: "Essai à blanc : affiche les messages sans rien envoyer sur Discord"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: discord-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  annonce:
+    if: github.event_name == 'workflow_dispatch' || !github.event.release.prerelease
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Envoyer les notes sur Discord
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          DISCORD_PING: ${{ vars.DISCORD_PING }}
+          GITHUB_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          ESSAI: ${{ github.event_name == 'workflow_dispatch' && inputs.essai || 'false' }}
+        run: node .github/scripts/discord-release.mjs
